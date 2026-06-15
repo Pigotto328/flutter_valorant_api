@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/local_database_service.dart';
+import 'screens/lista_postaci.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,10 +16,14 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Valorant App',
-      theme: ThemeData.dark(),
-      home: const Scaffold(
-        body: Center(child: Text('Start')),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFFA4454),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
       ),
+      home: const ListaPostaci(),
     );
   }
 }

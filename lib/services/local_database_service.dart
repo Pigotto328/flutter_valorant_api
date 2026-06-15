@@ -12,7 +12,7 @@ class LocalDatabaseService {
   static Future<void> saveAgents(List<Agent> agents) async {
     final box = Hive.box(_boxName);
     
-    // Zachowujemy status ulubionych przy nadpisywaniu z API
+
     final existingAgents = getAgents();
     final favoriteUuids = existingAgents.where((a) => a.isFavorite).map((a) => a.uuid).toSet();
 
