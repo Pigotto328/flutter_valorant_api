@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/agent.dart';
 import '../services/local_database_service.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 
 class AgentDetailsScreen extends StatefulWidget {
   final Agent agent;
@@ -18,6 +19,12 @@ class _AgentDetailsScreenState extends State<AgentDetailsScreen> {
   void initState() {
     super.initState();
     _isFavorite = widget.agent.isFavorite;
+    try {
+      FirebaseAnalytics.instance.logEvent(
+        name: 'view_agent_details',
+        parameters: {'agent_name': widget.agent.displayName},
+      );
+    } catch (_) {}
   }
 
   void _toggleFavorite() async {
@@ -26,6 +33,16 @@ class _AgentDetailsScreenState extends State<AgentDetailsScreen> {
     });
     widget.agent.isFavorite = _isFavorite;
     await LocalDatabaseService.updateAgent(widget.agent);
+
+    try {
+      await FirebaseAnalytics.instance.logEvent(
+        name: 'add_to_favorites',
+        parameters: {
+          'agent_name': widget.agent.displayName,
+          'status': _isFavorite.toString(),
+        },
+      );
+    } catch (_) {}
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

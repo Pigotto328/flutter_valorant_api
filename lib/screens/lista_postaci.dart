@@ -3,6 +3,7 @@ import '../models/agent.dart';
 import '../services/valorant_api_service.dart';
 import '../services/local_database_service.dart';
 import '../widgets/karta_postaci.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'favorites_screen.dart';
 
 class ListaPostaci extends StatefulWidget {
@@ -14,6 +15,9 @@ class ListaPostaci extends StatefulWidget {
 
 class _ListaPostaciState extends State<ListaPostaci> {
   late Future<List<Agent>> _agentsFuture;
+  List<Agent> _wszyscyAgenci = [];
+  List<Agent> _przefiltrowaniAgenci = [];
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -31,6 +35,8 @@ class _ListaPostaciState extends State<ListaPostaci> {
     try {
       final agents = await ValorantApiService.getAgents();
       await LocalDatabaseService.saveAgents(agents);
+      _wszyscyAgenci = agents;
+      _zastosujFiltrowanie();
       return agents;
     } catch (e) {
       if (!LocalDatabaseService.isEmpty()) {
@@ -42,11 +48,26 @@ class _ListaPostaciState extends State<ListaPostaci> {
             ),
           );
         }
-        return LocalDatabaseService.getAgents();
+        final agents = LocalDatabaseService.getAgents();
+        _wszyscyAgenci = agents;
+        _zastosujFiltrowanie();
+        return agents;
       } else {
         throw Exception('Brak internetu i brak danych lokalnie.');
       }
     }
+  }
+
+  void _zastosujFiltrowanie() {
+    setState(() {
+      if (_searchQuery.isEmpty) {
+        _przefiltrowaniAgenci = _wszyscyAgenci;
+      } else {
+        _przefiltrowaniAgenci = _wszyscyAgenci
+            .where((a) => a.displayName.toLowerCase().contains(_searchQuery.toLowerCase()))
+            .toList();
+      }
+    });
   }
 
   @override
@@ -61,46 +82,74 @@ class _ListaPostaciState extends State<ListaPostaci> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const FavoritesScreen()),
-              ).then((_) => setState(() {}));
+              ).then((_) {
+                _loadData();
+              });
             },
           ),
         ],
-      ),
-      body: FutureBuilder<List<Agent>>(
-        future: _agentsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.red, size: 64),
-                  const SizedBox(height: 16),
-                  Text(snapshot.error.toString(), textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _loadData,
-                    child: const Text('Spróbuj ponownie'),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          final agents = snapshot.data ?? [];
-          if (agents.isEmpty) return const Center(child: Text('Brak postaci.'));
-
-          return ListView.builder(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60.0),
+          child: Padding(
             padding: const EdgeInsets.all(8.0),
-            itemCount: agents.length,
-            itemBuilder: (context, index) {
-              return KartaPostaci(agent: agents[index]);
-            },
-          );
+            child: TextField(
+              decoration: InputDecoration(
+                hintText: 'Szukaj postaci...',
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                filled: true,
+              ),
+              onChanged: (value) {
+                _searchQuery = value;
+                _zastosujFiltrowanie();
+              },
+            ),
+          ),
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          try {
+            await FirebaseAnalytics.instance.logEvent(name: 'manual_refresh');
+          } catch (_) {}
+          _loadData();
+          await _agentsFuture;
         },
+        child: FutureBuilder<List<Agent>>(
+          future: _agentsFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting && _wszyscyAgenci.isEmpty) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError && _wszyscyAgenci.isEmpty) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 64),
+                    const SizedBox(height: 16),
+                    Text(snapshot.error.toString(), textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _loadData,
+                      child: const Text('Spróbuj ponownie'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            if (_przefiltrowaniAgenci.isEmpty) return const Center(child: Text('Brak postaci.'));
+
+            return ListView.builder(
+              padding: const EdgeInsets.all(8.0),
+              itemCount: _przefiltrowaniAgenci.length,
+              itemBuilder: (context, index) {
+                return KartaPostaci(agent: _przefiltrowaniAgenci[index]);
+              },
+            );
+          },
+        ),
       ),
     );
   }
